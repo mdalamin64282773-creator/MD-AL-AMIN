@@ -1,0 +1,146 @@
+  const WHATSAPP_NUMBER = "8801XXXXXXXXX";
+
+  // নমুনা পণ্য। পরে এখানে নাম, দাম ও ছবির ঠিকানা বদলে নেবেন।
+  const products = [
+    { id: 1, name: "রঙিন টিভি ৩২ ইঞ্চি", price: 28000, img: "" },
+    { id: 2, name: "রেফ্রিজারেটর", price: 35000, img: "" },
+    { id: 3, name: "ওয়াশিং মেশিন", price: 24000, img: "" },
+    { id: 4, name: "সিলিং ফ্যান", price: 4500, img: "" },
+    { id: 5, name: "স্মার্টফোন", price: 18000, img: "" },
+    { id: 6, name: "খাট ও তোশক", price: 22000, img: "" }
+  ];
+
+  const grid = document.getElementById('productGrid');
+  const calcSel = document.getElementById('calcProduct');
+  const orderSel = document.getElementById('orderProduct');
+
+  products.forEach(p => {
+    grid.innerHTML += `
+      <div class="card">
+        <img src="${p.img}" alt="${p.name}">
+        <h3>${p.name}</h3>
+        <div class="price">${p.price.toLocaleString('bn-BD')} টাকা</div>
+        <button onclick="chooseProduct(${p.id})">কিস্তিতে কিনুন</button>
+      </div>`;
+    const opt = `<option value="${p.id}">${p.name} - ${p.price.toLocaleString('bn-BD')} টাকা</option>`;
+    calcSel.innerHTML += opt;
+    orderSel.innerHTML += opt;
+  });
+
+  function chooseProduct(id) {
+    calcSel.value = id;
+    orderSel.value = id;
+    document.getElementById('calculator').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function installment() {
+    const p = products.find(x => x.id == calcSel.value);
+    const down = Number(document.getElementById('down').value) || 0;
+    const months = Number(document.getElementById('months').value);
+    const rate = Number(document.getElementById('rate').value) || 0;
+    const remaining = Math.max(p.price - down, 0);
+    const profit = remaining * (rate / 100) * months;
+    const total = remaining + profit;
+    const monthly = Math.ceil(total / months);
+    return { p, down, months, remaining, profit, total, monthly };
+  }
+
+  function calculate() {
+    const r = installment();
+    const f = n => n.toLocaleString('bn-BD');
+    const box = document.getElementById('calcResult');
+    box.style.display = 'block';
+    box.innerHTML = `
+      পণ্য: <b>${r.p.name}</b><br>
+      নগদ দাম: ${f(r.p.price)} টাকা<br>
+      অগ্রিম: ${f(r.down)} টাকা<br>
+      বাকি: ${f(r.remaining)} টাকা<br>
+      মুনাফা: ${f(Math.round(r.profit))} টাকা<br>
+      মোট দেয়: ${f(Math.round(r.total))} টাকা<br>
+      <b>মাসিক কিস্তি: ${f(r.monthly)} টাকা (${f(r.months)} মাস)</b>`;
+  }
+
+  function placeOrder() {
+    const name = document.getElementById('custName').value.trim();
+    const phone = document.getElementById('custPhone').value.trim();
+    const address = document.getElementById('custAddress').value.trim();
+    const box = document.getElementById('orderResult');
+    box.style.display = 'block';
+    if (!name || !phone || !address) {
+      box.innerHTML = 'অনুগ্রহ করে নাম, ফোন ও ঠিকানা দিন।';
+      return;
+    }
+    const p = products.find(x => x.id == orderSel.value);
+    const text = `নতুন অর্ডার%0Aনাম: ${name}%0Aফোন: ${phone}%0Aঠিকানা: ${address}%0Aপণ্য: ${p.name} (${p.price} টাকা)`;
+    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=` + text.replace(/\n/g, '%0A');
+    box.innerHTML = `ধন্যবাদ ${name}! হোয়াটসঅ্যাপ খুলছে, সেখানে "Send" চাপলেই অর্ডার আমাদের কাছে পৌঁছে যাবে।`;
+    window.open(url, '_blank');
+  }
+
+  // ===== কিস্তির খাতা =====
+  function loadLedger() { return JSON.parse(localStorage.getItem('ledger') || '[]'); }
+  function saveLedger(data) { localStorage.setItem('ledger', JSON.stringify(data)); }
+
+  function addCustomer() {
+    const name = document.getElementById('lgName').value.trim();
+    const product = document.getElementById('lgProduct').value.trim();
+    const due = Number(document.getElementById('lgDue').value);
+    if (!name || !product || !due) { alert('নাম, পণ্য ও বাকির পরিমাণ দিন।'); return; }
+    const data = loadLedger();
+    data.push({ id: Date.now(), name, product, due, payments: [] });
+    saveLedger(data);
+    document.getElementById('lgName').value = '';
+    document.getElementById('lgProduct').value = '';
+    document.getElementById('lgDue').value = '';
+    renderLedger();
+  }
+
+  function addPayment(id) {
+    const amount = Number(prompt('কত টাকা জমা দিল?'));
+    if (!amount || amount <= 0) return;
+    const month = prompt('কোন মাসের কিস্তি? যেমন: ডিসেম্বর ২০২৬', new Date().toLocaleString('bn-BD', { month: 'long', year: 'numeric' }));
+    if (!month) return;
+    const data = loadLedger();
+    const c = data.find(x => x.id === id);
+    c.payments.push({ month, amount });
+    saveLedger(data);
+    renderLedger();
+  }
+
+  function removeCustomer(id) {
+    if (!confirm('এই গ্রাহককে খাতা থেকে মুছে ফেলবেন?')) return;
+    saveLedger(loadLedger().filter(x => x.id !== id));
+    renderLedger();
+  }
+
+  function renderLedger() {
+    const f = n => n.toLocaleString('bn-BD');
+    const data = loadLedger();
+    const box = document.getElementById('ledgerList');
+    if (!data.length) { box.innerHTML = 'এখনও কোনো গ্রাহক যোগ করা হয়নি।'; return; }
+    box.innerHTML = data.map(c => {
+      const paid = c.payments.reduce((s, p) => s + p.amount, 0);
+      const left = Math.max(c.due - paid, 0);
+      const rows = c.payments.map(p => `<li>${p.month}: ${f(p.amount)} টাকা</li>`).join('');
+      return `<div class="result">
+        <b>${c.name}</b> - ${c.product}<br>
+        মোট বাকি ছিল: ${f(c.due)} টাকা | জমা: ${f(paid)} টাকা | <b>এখনও বাকি: ${f(left)} টাকা</b>
+        <ul style="margin:8px 20px">${rows}</ul>
+        <button onclick="addPayment(${c.id})">কিস্তি জমা নিন</button>
+        <button onclick="removeCustomer(${c.id})" style="background:#c0392b">মুছুন</button>
+      </div>`;
+    }).join('');
+  }
+
+  function downloadLedger() {
+    const blob = new Blob([JSON.stringify(loadLedger(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'kistir-khata-backup.json';
+    a.click();
+  }
+
+  renderLedger();
+</script>
+</body>
+</html>
